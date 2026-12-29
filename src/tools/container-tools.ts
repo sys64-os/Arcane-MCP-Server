@@ -7,6 +7,7 @@ import { z } from "zod";
 import { toolHandler } from "../utils/tool-helpers.js";
 import { moduleRegistrar, type ToolRegistry } from "./registry.js";
 import { DOCKER_SHORT_ID_LENGTH, MAX_DISPLAY_LABELS, DEFAULT_PAGINATION_START, DEFAULT_PAGINATION_LIMIT } from "../constants.js";
+import { displayName } from "../client/v3-compat.js";
 import type { Container } from "../types/arcane-types.js";
 
 export function registerContainerTools(server: McpServer, registry?: ToolRegistry): void {
@@ -47,7 +48,7 @@ export function registerContainerTools(server: McpServer, registry?: ToolRegistr
       const lines = [`Found ${response.pagination.total} containers:\n`];
       for (const container of response.data) {
         const status = container.state === "running" ? "[RUNNING]" : "[STOPPED]";
-        lines.push(`${status} ${container.name}`);
+        lines.push(`${status} ${displayName(container)}`);
         lines.push(`    ID: ${container.id.substring(0, DOCKER_SHORT_ID_LENGTH)}`);
         lines.push(`    Image: ${container.image}`);
         lines.push(`    Status: ${container.status}`);
@@ -89,7 +90,7 @@ export function registerContainerTools(server: McpServer, registry?: ToolRegistr
 
       const c = response.data;
       const lines = [
-        `Container: ${c.name}`,
+        `Container: ${displayName(c)}`,
         `  ID: ${c.id}`,
         `  Image: ${c.image}`,
         `  State: ${c.state}`,
@@ -156,7 +157,7 @@ export function registerContainerTools(server: McpServer, registry?: ToolRegistr
         { name, image, ports, env, volumes, restartPolicy: restart, network, command }
       );
 
-      return `Container created successfully!\n  Name: ${response.data.name}\n  ID: ${response.data.id}`;
+      return `Container created successfully!\n  Name: ${displayName(response.data)}\n  ID: ${response.data.id}`;
     })
   );
 

@@ -137,6 +137,24 @@ export function translateRequest(
 }
 
 /**
+ * Nama entitas yang toleran terhadap variasi field v2/v3.
+ * Runtime v3.5.1 (hasil probe live) mengirim `names` (array) pada item
+ * container padahal spek/skema menjanjikan `name` tunggal — spec & runtime
+ * menyimpang, runtime yang menang. Helper ini membaca keduanya (+ kapital).
+ */
+export function displayName(obj: unknown): string {
+  if (!obj || typeof obj !== "object") return "";
+  const o = obj as Record<string, unknown>;
+  if (typeof o.name === "string" && o.name) return o.name;
+  for (const key of ["names", "Names"]) {
+    const v = o[key];
+    if (Array.isArray(v) && typeof v[0] === "string" && v[0]) return v[0];
+    if (typeof v === "string" && v) return v;
+  }
+  return "";
+}
+
+/**
  * Normalisasi paginasi respons v3 ke field yang dibaca tool v2.
  * v3 PaginationResponse: currentPage / totalItems / itemsPerPage / hasNextPage /
  * totalPages / grandTotalItems. Tool v2 membaca pagination.total / .start / .limit.
