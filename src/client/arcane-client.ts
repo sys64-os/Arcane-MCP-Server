@@ -12,6 +12,7 @@ import {
   MAX_RESPONSE_SIZE,
   RETRYABLE_STATUS_CODES,
 } from "../constants.js";
+import { translateRequest, normalizeV3Response } from "./v3-compat.js";
 
 export interface RequestOptions {
   /** HTTP method */
@@ -91,7 +92,10 @@ export class ArcaneClient {
   async request<T>(path: string, options: RequestOptions = {}): Promise<T> {
     const { method = "GET", params, body, headers = {}, timeout } = options;
 
-    const url = this.buildUrl(`/api${path}`, params);
+    // Lapisan kompatibilitas Arcane v3: terjemahkan path/aksi gaya v2 menjadi
+    // bentuk v3 (lihat src/client/v3-compat.ts untuk aturan & provenance-nya).
+    const v3 = translateRequest(method, path, params, body);
+    const url = this.buildUrl(`/api${v3.path}`, v3.params);
     const authHeaders = await this.authManager.getAuthHeaders();
 
     const requestHeaders: Record<string, string> = {
@@ -104,7 +108,7 @@ export class ArcaneClient {
     const fetchOptions: RequestInit = {
       method,
       headers: requestHeaders,
-      body: body ? JSON.stringify(body) : undefined,
+      body: v3.body ? JSON.stringify(v3.body) : undefined,
     };
 
     let lastError: unknown;
@@ -141,7 +145,10 @@ export class ArcaneClient {
 
         // Handle empty responses (return undefined-safe empty object)
         const contentType = response.headers.get("content-type");
-        if (!contentType || !contentType.includes("application/json")) {
+        // "json" mencakup application/json DAN application/x-json-stream ( respons
+        // NDJSON v3, mis. deploy proyek). Tipe lain (unduhan file, dsb.) tetap
+        // mengembalikan undefined seperti semula.
+        if (!contentType || !(contentType.includes("json") || contentType.includes("ndjson"))) {
           // No JSON body — callers should handle undefined
           return undefined as T;
         }
@@ -175,7 +182,25 @@ export class ArcaneClient {
           );
         }
 
-        return JSON.parse(text) as T;
+        let parsed: unknown;
+        try {
+          parsed = JSON.parse(text);
+        } catch {
+          // Sebagian endpoint v3 (mis. deploy proyek) membalas NDJSON: beberapa
+          // objek JSON dipisah newline. Parse baris demi baris; satu objek →
+          // objek, lebih → array (informasi tidak dibuang).
+          const lines = text.split("\n").map((l) => l.trim()).filter(Boolean);
+          const objs = lines.map((l) => {
+            try {
+              return JSON.parse(l);
+            } catch {
+              return l;
+            }
+          });
+          parsed = objs.length === 1 ? objs[0] : objs;
+        }
+        // Paginasi v3 → alias kompatibel v2 (total/start/limit); field asli utuh.
+        return normalizeV3Response(parsed) as T;
       } catch (error) {
         // Store for potential retry
         lastError = error;
